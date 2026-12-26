@@ -1,0 +1,22 @@
+[project]
+name = "phototrapper"
+version = "0.1.0"
+description = "Manage camera-trap videos: import from SD card, label, cut, export for YouTube"
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6>=6.6",
+]
+
+[project.scripts]
+phototrapper = "main:main"
+
+[tool.uv]
+package = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["phototrapper"]
+only-include = ["phototrapper", "main.py"]

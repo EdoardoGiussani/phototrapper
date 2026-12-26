@@ -1,0 +1,94 @@
+"""The video library: a folder with the video files and a JSON file with their labels.
+
+Layout of the library folder:
+    <library>/videos/       the video files
+    <library>/library.json  {"<file name>": {"labels": ["fox", "night"]}, ...}
+"""
+
+import json
+import shutil
+from datetime import datetime
+from pathlib import Path
+
+NEW_LABEL = "new"  # given to every imported video, remove it once reviewed
+VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".mts", ".m4v"}
+
+
+class Library:
+    def __init__(self, folder: Path):
+        self.folder = folder
+        self.videos_folder = folder / "videos"
+        self.index_file = folder / "library.json"
+        self.videos_folder.mkdir(parents=True, exist_ok=True)
+        self.index = self._load_index()
+
+    # ---- index file -------------------------------------------------------
+
+    def _load_index(self) -> dict:
+        if self.index_file.exists():
+            return json.loads(self.index_file.read_text(encoding="utf-8"))
+        return {}
+
+    def _save_index(self) -> None:
+        self.index_file.write_text(json.dumps(self.index, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # ---- videos -----------------------------------------------------------
+
+    def video_names(self) -> list[str]:
+        """All video file names, newest first."""
+        return sorted(self.index.keys(), reverse=True)
+
+    def video_path(self, name: str) -> Path:
+        return self.videos_folder / name
+
+    def labels_of(self, name: str) -> list[str]:
+        return self.index.get(name, {}).get("labels", [])
+
+    def set_labels(self, name: str, labels: list[str]) -> None:
+        self.index.setdefault(name, {})["labels"] = labels
+        self._save_index()
+
+    def all_labels(self) -> list[str]:
+        """Every label used so far, for suggestions."""
+        labels = set()
+        for entry in self.index.values():
+            labels.update(entry.get("labels", []))
+        return sorted(labels)
+
+    def add_video(self, source: Path, labels: list[str] | None = None) -> str:
+        """Copy a video file into the library and register it. Returns its name."""
+        name = source.name
+        destination = self.video_path(name)
+        if source.resolve() != destination.resolve():
+            shutil.copy2(source, destination)
+        self.index[name] = {
+            "labels": list(labels or []),
+            "imported_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        self._save_index()
+        return name
+
+    def remove_video(self, name: str) -> None:
+        path = self.video_path(name)
+        if path.exists():
+            path.unlink()
+        self.index.pop(name, None)
+        self._save_index()
+
+    # ---- import from SD card ---------------------------------------------
+
+    def import_from_folder(self, source_folder: Path) -> list[str]:
+        """Copy every video found under source_folder (e.g. the SD card).
+
+        Files whose name is already in the library are skipped.
+        Every imported video gets the label "new".
+        Returns the names of the imported videos.
+        """
+        imported = []
+        for file in sorted(source_folder.rglob("*")):
+            if file.suffix.lower() not in VIDEO_EXTENSIONS:
+                continue
+            if file.name in self.index:
+                continue
+            imported.append(self.add_video(file, labels=[NEW_LABEL]))
+        return imported
