@@ -71,7 +71,7 @@ class MainWindow(QMainWindow):
         self.import_button.clicked.connect(self.import_from_sd_card)
         self.filter_edit = QLineEdit()
         self.filter_edit.setPlaceholderText("Filter by name or label")
-        self.filter_edit.textChanged.connect(self.refresh_video_list)
+        self.filter_edit.textChanged.connect(self.refresh_video_list_keeping_selection)
         self.video_list = QListWidget()
         self.video_list.currentItemChanged.connect(self._on_video_selected)
         self.delete_button = QPushButton("Delete video")
