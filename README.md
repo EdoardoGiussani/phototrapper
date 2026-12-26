@@ -29,6 +29,9 @@ videos are stored. It is remembered in `~/.phototrapper.json`.
 - **Import from SD card**: choose the SD card drive; every video found in it is
   copied into `<library>/videos` with the label `new`. The recording date is added to the
   name (e.g. `2026-09-17_083012_IMG_0001.MP4`). Videos already in the library are skipped.
+- **Play**: select a video to play it. Click the video or press the spacebar to pause and
+  resume (in a text field, the spacebar types a space). Click or drag the slider to move
+  to another point.
 - **Labels**: select a video, type a label (e.g. `fox`, `night`) and press Enter.
   Labels are saved in `<library>/library.json`. The filter box searches names and labels.
 - **Cut**: play the video, click "Use current time" for the start and end, then

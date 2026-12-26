@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QEventLoop, Qt, QUrl
+from PySide6.QtCore import QEventLoop, Qt, QUrl, Signal
+from PySide6.QtGui import QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -42,6 +43,15 @@ class ClickableSlider(QSlider):
         super().mousePressEvent(event)  # the handle is now under the mouse, so it can also be dragged
 
 
+class ClickableVideo(QVideoWidget):
+    """A video widget that tells when it is clicked."""
+
+    clicked = Signal()
+
+    def mousePressEvent(self, event) -> None:
+        self.clicked.emit()
+
+
 class MainWindow(QMainWindow):
     def __init__(self, library: Library):
         super().__init__()
@@ -60,7 +70,8 @@ class MainWindow(QMainWindow):
         self.player = QMediaPlayer(self)
         self.audio = QAudioOutput(self)
         self.player.setAudioOutput(self.audio)
-        self.video_widget = QVideoWidget()
+        self.video_widget = ClickableVideo()
+        self.video_widget.clicked.connect(self.toggle_play)
         self.player.setVideoOutput(self.video_widget)
         self.player.positionChanged.connect(self._on_position_changed)
         self.player.durationChanged.connect(lambda duration: self.position_slider.setRange(0, duration))
@@ -103,6 +114,7 @@ class MainWindow(QMainWindow):
     def _build_player_controls(self) -> QHBoxLayout:
         self.play_button = QPushButton("Play / Pause")
         self.play_button.clicked.connect(self.toggle_play)
+        QShortcut(Qt.Key_Space, self, self.toggle_play)  # text fields still get their spaces
         self.position_slider = ClickableSlider(Qt.Horizontal)
         self.position_slider.sliderMoved.connect(self.player.setPosition)
         self.time_label = QLabel("00:00.0")
