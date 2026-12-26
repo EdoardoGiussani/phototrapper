@@ -35,8 +35,8 @@ class Library:
     # ---- videos -----------------------------------------------------------
 
     def video_names(self) -> list[str]:
-        """All video file names, newest first."""
-        return sorted(self.index.keys(), reverse=True)
+        """All video file names, most recently added first."""
+        return sorted(self.index, key=lambda name: (self.index[name].get("imported_at", ""), name), reverse=True)
 
     def video_path(self, name: str) -> Path:
         return self.videos_folder / name
@@ -55,9 +55,8 @@ class Library:
             labels.update(entry.get("labels", []))
         return sorted(labels)
 
-    def add_video(self, source: Path, labels: list[str] | None = None) -> str:
-        """Copy a video file into the library and register it. Returns its name."""
-        name = source.name
+    def add_video(self, source: Path, name: str, labels: list[str] | None = None) -> str:
+        """Copy a video file into the library as 'name' and register it. Returns its name."""
         destination = self.video_path(name)
         if source.resolve() != destination.resolve():
             shutil.copy2(source, destination)
@@ -80,7 +79,8 @@ class Library:
     def import_from_folder(self, source_folder: Path) -> list[str]:
         """Copy every video found under source_folder (e.g. the SD card).
 
-        Files whose name is already in the library are skipped.
+        The recording date is put in front of the name, because camera traps reuse names.
+        Videos already in the library are skipped.
         Every imported video gets the label "new".
         Returns the names of the imported videos.
         """
@@ -88,7 +88,9 @@ class Library:
         for file in sorted(source_folder.rglob("*")):
             if file.suffix.lower() not in VIDEO_EXTENSIONS:
                 continue
-            if file.name in self.index:
+            recorded_at = datetime.fromtimestamp(file.stat().st_mtime)
+            name = f"{recorded_at:%Y-%m-%d_%H%M%S}_{file.name}"
+            if name in self.index:
                 continue
-            imported.append(self.add_video(file, labels=[NEW_LABEL]))
+            imported.append(self.add_video(file, name, labels=[NEW_LABEL]))
         return imported

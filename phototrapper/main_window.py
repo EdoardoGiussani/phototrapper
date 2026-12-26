@@ -263,13 +263,13 @@ class MainWindow(QMainWindow):
             return
 
         source = self.library.video_path(self.current_video)
-        destination = self.library.videos_folder / f"{source.stem}_cut{source.suffix}"
+        destination = self.library.videos_folder / f"{source.stem}_cut_{start:g}-{end:g}s{source.suffix}"
         try:
             ffmpeg_tools.cut_video(source, destination, start, end)
         except Exception as error:
             QMessageBox.critical(self, "Cut failed", str(error))
             return
-        self.library.add_video(destination, labels=self.library.labels_of(self.current_video))
+        self.library.add_video(destination, destination.name, labels=self.library.labels_of(self.current_video))
         self.refresh_video_list()
         QMessageBox.information(self, "Cut done", f"Saved as {destination.name}")
 
