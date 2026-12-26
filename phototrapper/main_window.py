@@ -8,12 +8,12 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QApplication, QCompleter, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSlider, QStyle, QVBoxLayout,
-    QWidget,
+    QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
 from phototrapper import ffmpeg_tools
 from phototrapper.library import Library
+from phototrapper.trim_slider import TrimSlider
 
 
 def format_time(milliseconds: int) -> str:
@@ -30,17 +30,6 @@ def parse_time(text: str) -> float:
     if len(parts) == 2:
         return int(parts[0]) * 60 + float(parts[1])
     raise ValueError(f"Cannot understand time '{text}'")
-
-
-class ClickableSlider(QSlider):
-    """A horizontal slider that jumps to the clicked point."""
-
-    def mousePressEvent(self, event) -> None:
-        value = QStyle.sliderValueFromPosition(
-            self.minimum(), self.maximum(), int(event.position().x()), self.width())
-        self.setValue(value)
-        self.sliderMoved.emit(value)
-        super().mousePressEvent(event)  # the handle is now under the mouse, so it can also be dragged
 
 
 class ClickableVideo(QVideoWidget):
@@ -74,7 +63,7 @@ class MainWindow(QMainWindow):
         self.video_widget.clicked.connect(self.toggle_play)
         self.player.setVideoOutput(self.video_widget)
         self.player.positionChanged.connect(self._on_position_changed)
-        self.player.durationChanged.connect(lambda duration: self.position_slider.setRange(0, duration))
+        self.player.durationChanged.connect(self._on_duration_changed)
 
     def _build_ui(self) -> None:
         # Left column: import button, filter, video list
@@ -115,12 +104,14 @@ class MainWindow(QMainWindow):
         self.play_button = QPushButton("Play / Pause")
         self.play_button.clicked.connect(self.toggle_play)
         QShortcut(Qt.Key_Space, self, self.toggle_play)  # text fields still get their spaces
-        self.position_slider = ClickableSlider(Qt.Horizontal)
-        self.position_slider.sliderMoved.connect(self.player.setPosition)
+        self.slider = TrimSlider()
+        self.slider.position_moved.connect(self.player.setPosition)
+        self.slider.start_moved.connect(self._on_start_handle_moved)
+        self.slider.end_moved.connect(self._on_end_handle_moved)
         self.time_label = QLabel("00:00.0")
         controls = QHBoxLayout()
         controls.addWidget(self.play_button)
-        controls.addWidget(self.position_slider)
+        controls.addWidget(self.slider, stretch=1)
         controls.addWidget(self.time_label)
         return controls
 
@@ -147,8 +138,11 @@ class MainWindow(QMainWindow):
         return box
 
     def _build_cut_box(self) -> QGroupBox:
-        self.start_edit = QLineEdit("00:00.0")
+        # The handles on the slider always follow the text of these two fields
+        self.start_edit = QLineEdit()
+        self.start_edit.textChanged.connect(lambda text: self._move_handle(self.slider.set_start, text))
         self.end_edit = QLineEdit()
+        self.end_edit.textChanged.connect(lambda text: self._move_handle(self.slider.set_end, text))
         start_now = QPushButton("Use current time")
         start_now.clicked.connect(lambda: self.start_edit.setText(format_time(self.player.position())))
         end_now = QPushButton("Use current time")
@@ -199,8 +193,7 @@ class MainWindow(QMainWindow):
         self.current_video = item.data(Qt.UserRole)
         self.player.setSource(QUrl.fromLocalFile(str(self.library.video_path(self.current_video))))
         self.player.play()
-        self.start_edit.setText("00:00.0")
-        self.end_edit.clear()
+        self._on_duration_changed(self.player.duration())
         self.refresh_labels()
 
     def _require_video(self) -> bool:
@@ -215,11 +208,44 @@ class MainWindow(QMainWindow):
         if self.player.playbackState() == QMediaPlayer.PlayingState:
             self.player.pause()
         else:
+            # Outside the chosen part, or (almost) at its end: play it from the start
+            almost_end = self.slider.end - 100
+            if not self.slider.start <= self.player.position() < almost_end:
+                self.player.setPosition(self.slider.start)
             self.player.play()
 
     def _on_position_changed(self, position: int) -> None:
-        self.position_slider.setValue(position)
+        self.slider.set_position(position)
         self.time_label.setText(format_time(position))
+        playing = self.player.playbackState() == QMediaPlayer.PlayingState
+        if playing and self.slider.end and position >= self.slider.end:  # end is 0 while a video is opening
+            self.player.pause()
+
+    def _on_duration_changed(self, duration: int) -> None:
+        """A video was opened: choose all of it."""
+        self.slider.set_duration(duration)
+        self.start_edit.setText(format_time(0))
+        self.end_edit.setText(format_time(duration))
+
+    # ---- start and end of the cut -----------------------------------------
+
+    def _on_start_handle_moved(self, milliseconds: int) -> None:
+        self.start_edit.setText(format_time(milliseconds))
+        self._show_frame(milliseconds)
+
+    def _on_end_handle_moved(self, milliseconds: int) -> None:
+        self.end_edit.setText(format_time(milliseconds))
+        self._show_frame(milliseconds)
+
+    def _show_frame(self, milliseconds: int) -> None:
+        self.player.pause()
+        self.player.setPosition(milliseconds)
+
+    def _move_handle(self, set_value, text: str) -> None:
+        try:
+            set_value(round(parse_time(text) * 1000))
+        except ValueError:
+            pass  # the time is still being typed
 
     # ---- labels -----------------------------------------------------------
 
@@ -303,12 +329,16 @@ class MainWindow(QMainWindow):
             return
 
         source = self.library.video_path(self.current_video)
-        destination = self.library.videos_folder / f"{source.stem}_cut_{start:g}-{end:g}s{source.suffix}"
+        destination = self.library.videos_folder / f"{source.stem}_cut_{start:g}-{end:g}s.mp4"
+        self.player.pause()
+        self._show_status(f"Cutting {source.name}, please wait...")
         try:
             ffmpeg_tools.cut_video(source, destination, start, end)
         except Exception as error:
             QMessageBox.critical(self, "Cut failed", str(error))
             return
+        finally:
+            self.statusBar().clearMessage()
         self.library.add_video(destination, destination.name, labels=self.library.labels_of(self.current_video))
         self.refresh_video_list()
         QMessageBox.information(self, "Cut done", f"Saved as {destination.name}")

@@ -30,12 +30,15 @@ videos are stored. It is remembered in `~/.phototrapper.json`.
   copied into `<library>/videos` with the label `new`. The recording date is added to the
   name (e.g. `2026-09-17_083012_IMG_0001.MP4`). Videos already in the library are skipped.
 - **Play**: select a video to play it. Click the video or press the spacebar to pause and
-  resume (in a text field, the spacebar types a space). Click or drag the slider to move
+  resume (in a text field, the spacebar types a space). Click or drag on the bar to move
   to another point.
 - **Labels**: select a video, type a label (e.g. `fox`, `night`) and press Enter.
   Labels are saved in `<library>/library.json`. The filter box searches names and labels.
-- **Cut**: play the video, click "Use current time" for the start and end, then
-  "Cut". A new video named `<name>_cut_<start>-<end>s.<ext>` (times in seconds) is added to the library, with the same labels.
+- **Cut**: drag the two handles on the bar to choose the part to keep (or type the start
+  and end, or click "Use current time"), then "Cut". Play shows only
+  the chosen part. A new video named
+  `<name>_cut_<start>-<end>s.mp4` (times in seconds) is added to the library, with the same
+  labels. The original video is kept.
 - **Export for YouTube**: re-encodes the selected video to an MP4 (H.264/AAC)
   wherever you choose. Upload it to YouTube manually.
 
@@ -44,6 +47,7 @@ videos are stored. It is remembered in `~/.phototrapper.json`.
 - `pyproject.toml` - project definition and dependencies (managed with uv)
 - `main.py` - starts the app
 - `phototrapper/main_window.py` - the window (player, labels, cut, export)
+- `phototrapper/trim_slider.py` - the bar with the position and the two cut handles
 - `phototrapper/library.py` - video folder + labels JSON, import from SD card
 - `phototrapper/ffmpeg_tools.py` - cut and export using ffmpeg
 - `phototrapper/settings.py` - remembers the library folder
