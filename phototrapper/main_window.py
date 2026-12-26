@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QEventLoop, Qt, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
-    QCompleter, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QApplication, QCompleter, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSlider, QVBoxLayout, QWidget,
 )
 
@@ -229,13 +229,29 @@ class MainWindow(QMainWindow):
 
     # ---- actions ----------------------------------------------------------
 
+    def _show_status(self, message: str) -> None:
+        """Show a message at the bottom of the window, even while it is busy."""
+        self.statusBar().showMessage(message)
+        QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+
     def import_from_sd_card(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choose the SD card (or any folder with videos)")
         if not folder:
             return
-        imported = self.library.import_from_folder(Path(folder))
-        self.refresh_video_list()
+        self.player.pause()
+        self._show_status("Looking for new videos...")
+        try:
+            imported = self.library.import_from_folder(Path(folder), self._show_import_progress)
+        except Exception as error:
+            QMessageBox.critical(self, "Import failed", str(error))
+            return
+        finally:
+            self.statusBar().clearMessage()
+            self.refresh_video_list()
         QMessageBox.information(self, "Import finished", f"Imported {len(imported)} new video(s).")
+
+    def _show_import_progress(self, number: int, total: int) -> None:
+        self._show_status(f"Importing video {number} of {total}...")
 
     def delete_video(self) -> None:
         if not self._require_video():
@@ -282,9 +298,13 @@ class MainWindow(QMainWindow):
         destination, _ = QFileDialog.getSaveFileName(self, "Export for YouTube", suggested_name, "MP4 video (*.mp4)")
         if not destination:
             return
+        self.player.pause()
+        self._show_status(f"Exporting {source.name}, please wait...")
         try:
             ffmpeg_tools.export_for_youtube(source, Path(destination))
         except Exception as error:
             QMessageBox.critical(self, "Export failed", str(error))
             return
+        finally:
+            self.statusBar().clearMessage()
         QMessageBox.information(self, "Export done", f"Saved to {destination}")

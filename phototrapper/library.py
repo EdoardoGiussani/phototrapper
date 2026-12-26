@@ -76,21 +76,25 @@ class Library:
 
     # ---- import from SD card ---------------------------------------------
 
-    def import_from_folder(self, source_folder: Path) -> list[str]:
+    def import_from_folder(self, source_folder: Path, on_progress) -> list[str]:
         """Copy every video found under source_folder (e.g. the SD card).
 
         The recording date is put in front of the name, because camera traps reuse names.
         Videos already in the library are skipped.
         Every imported video gets the label "new".
+        Calls on_progress(number, total) before copying each video.
         Returns the names of the imported videos.
         """
-        imported = []
+        new_videos = {}  # name in the library -> file to copy
         for file in sorted(source_folder.rglob("*")):
             if file.suffix.lower() not in VIDEO_EXTENSIONS:
                 continue
             recorded_at = datetime.fromtimestamp(file.stat().st_mtime)
             name = f"{recorded_at:%Y-%m-%d_%H%M%S}_{file.name}"
-            if name in self.index:
-                continue
-            imported.append(self.add_video(file, name, labels=[NEW_LABEL]))
-        return imported
+            if name not in self.index:
+                new_videos[name] = file
+
+        for number, (name, file) in enumerate(new_videos.items(), start=1):
+            on_progress(number, len(new_videos))
+            self.add_video(file, name, labels=[NEW_LABEL])
+        return list(new_videos)
