@@ -7,7 +7,8 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QApplication, QCompleter, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSlider, QVBoxLayout, QWidget,
+    QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSlider, QStyle, QVBoxLayout,
+    QWidget,
 )
 
 from phototrapper import ffmpeg_tools
@@ -28,6 +29,17 @@ def parse_time(text: str) -> float:
     if len(parts) == 2:
         return int(parts[0]) * 60 + float(parts[1])
     raise ValueError(f"Cannot understand time '{text}'")
+
+
+class ClickableSlider(QSlider):
+    """A horizontal slider that jumps to the clicked point."""
+
+    def mousePressEvent(self, event) -> None:
+        value = QStyle.sliderValueFromPosition(
+            self.minimum(), self.maximum(), int(event.position().x()), self.width())
+        self.setValue(value)
+        self.sliderMoved.emit(value)
+        super().mousePressEvent(event)  # the handle is now under the mouse, so it can also be dragged
 
 
 class MainWindow(QMainWindow):
@@ -91,7 +103,7 @@ class MainWindow(QMainWindow):
     def _build_player_controls(self) -> QHBoxLayout:
         self.play_button = QPushButton("Play / Pause")
         self.play_button.clicked.connect(self.toggle_play)
-        self.position_slider = QSlider(Qt.Horizontal)
+        self.position_slider = ClickableSlider(Qt.Horizontal)
         self.position_slider.sliderMoved.connect(self.player.setPosition)
         self.time_label = QLabel("00:00.0")
         controls = QHBoxLayout()
